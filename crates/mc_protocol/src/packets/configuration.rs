@@ -227,35 +227,27 @@ impl RegistryData {
     /// Build a registry payload that references ids from the vanilla core
     /// known pack without transferring entry data.
     #[must_use]
+    /// Create an empty registry data packet (for known pack compatibility).
+    /// When client has selected "core" known pack, send empty registry entries.
+    #[must_use]
+    pub fn empty(registry_id: &str) -> Self {
+        Self {
+            registry_id: registry_id.to_owned(),
+            entries: Vec::new(),
+        }
+    }
+    
     pub fn from_known_pack_ids(registry_id: &str, ids: &[&str]) -> Self {
         Self {
             registry_id: registry_id.to_owned(),
             entries: ids
                 .iter()
                 .map(|id| {
-                    // For enchantment registry, provide minimal NBT data
-                    let data = if registry_id == "minecraft:enchantment" {
-                        use valence_nbt::{to_binary, Compound, Value};
-                        
-                        let mut compound: Compound<String> = Compound::new();
-                        compound.insert("weight".to_string(), Value::Int(10));
-                        compound.insert("max_level".to_string(), Value::Int(5));
-                        
-                        let mut desc: Compound<String> = Compound::new();
-                        desc.insert("text".to_string(), Value::String(id.to_string()));
-                        compound.insert("description".to_string(), Value::Compound(desc));
-                        
-                        // Encode to bytes
-                        let mut buf = Vec::new();
-                        let _ = to_binary(&compound, &mut buf, "");
-                        Some(buf)
-                    } else {
-                        None
-                    };
-                    
+                    // Send entry IDs without data (data = None)
+                    // This tells the client to use its local vanilla registry data
                     RegistryEntry {
                         id: (*id).to_owned(),
-                        data,
+                        data: None,
                     }
                 })
                 .collect(),
