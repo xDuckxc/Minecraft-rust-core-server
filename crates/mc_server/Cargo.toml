@@ -1,0 +1,48 @@
+[package]
+name = "mc_server"
+description = "HybridMC-RS async core: TCP listener, bounded client channels and 20 TPS tick loop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = []
+# Mojang session authentication (Milestone 1.4, behind a feature flag).
+online-mode = ["dep:aes", "dep:rsa", "dep:ureq"]
+
+[[bin]]
+name = "mc_server"
+path = "src/main.rs"
+
+[[bin]]
+name = "hybridmc-launcher"
+path = "src/bin_launcher.rs"
+
+[dependencies]
+mc_jvm_bridge = { path = "../mc_jvm_bridge" }
+mc_protocol = { path = "../mc_protocol" }
+mc_world = { path = "../mc_world" }
+anyhow.workspace = true
+md-5.workspace = true
+rand.workspace = true
+aes = { version = "0.8", optional = true }
+rsa = { version = "0.9", optional = true }
+ureq = { version = "2.12", default-features = false, features = ["tls"], optional = true }
+sha1.workspace = true
+zip.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+flate2.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

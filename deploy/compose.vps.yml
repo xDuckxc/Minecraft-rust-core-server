@@ -1,0 +1,31 @@
+# Operator deployment: pulls a prebuilt private image and never builds source.
+# Server settings live in <HYBRIDMC_DATA_DIR>/server.env, which is managed with
+# `hybridmc config ...` or edited directly. Only platform-level values are set
+# here; host environment variables still override server.env if you need them.
+# Usage:
+#   cp deploy/.env.example .env
+#   docker login registry.example.com
+#   docker compose --env-file .env -f deploy/compose.vps.yml up -d
+services:
+  hybrid-mc:
+    image: ${HYBRIDMC_IMAGE:?set HYBRIDMC_IMAGE to the private release image}
+    pull_policy: always
+    container_name: ${HYBRIDMC_CONTAINER:-hybrid-mc-rs}
+    restart: unless-stopped
+    ports:
+      - "${HYBRIDMC_SERVER_PORT:-25565}:25565/tcp"
+      - "${HYBRIDMC_RESOURCE_PACK_PORT:-25566}:25566/tcp"
+    volumes:
+      - type: bind
+        source: ${HYBRIDMC_DATA_DIR:?set HYBRIDMC_DATA_DIR to an absolute host path}
+        target: /data
+    environment:
+      SERVER_DATA_DIR: /data
+      RUST_LOG: ${RUST_LOG:-info}
+    deploy:
+      resources:
+        limits:
+          memory: ${MEMORY_LIMIT:-6G}
+        reservations:
+          memory: ${MEMORY_RESERVATION:-2G}
+    stop_grace_period: 30s

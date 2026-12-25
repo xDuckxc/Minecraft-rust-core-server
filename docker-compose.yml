@@ -1,0 +1,27 @@
+services:
+  hybrid-mc:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: rust-server-core-hybrid-mc:latest
+    container_name: hybrid-mc-rs
+    ports:
+      - "25565:25565/tcp"
+      - "25566:25566/tcp"   # built-in resource pack HTTP (disable with RESOURCE_PACK_HTTP_PORT=0)
+    volumes:
+      - ./local_data:/data
+    environment:
+      SERVER_DATA_DIR: /data
+      RUST_LOG: info
+    # Server settings live in ./local_data/server.env (edit it or run:
+    #   ./hybridmc config set MOTD "My Server"
+    # ). Environment variables set here or on the host still override the file,
+    # which is how autoscaling platforms inject PORT/MOTD/etc.
+    deploy:
+      resources:
+        limits:
+          memory: 6G      # จำลองเพดานสูงสุด 6GB
+        reservations:
+          memory: 2G      # จำลองค่าเริ่มต้น Standby 2GB
+    stop_grace_period: 15s
+    restart: unless-stopped

@@ -1,0 +1,10 @@
+target/
+local_data/
+data/
+.git/
+.github/
+.gitignore
+.dockerignore
+.env
+*.log
+.DS_Store

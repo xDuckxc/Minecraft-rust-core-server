@@ -1,0 +1,16 @@
+[package]
+name = "mc_jvm_bridge"
+description = "Embedded JVM bootstrap, exception firewall, and off-heap SPSC RingBuffer IPC for HybridMC-RS"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

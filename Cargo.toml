@@ -1,0 +1,63 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/mc_protocol",
+    "crates/mc_world",
+    "crates/mc_jvm_bridge",
+    "crates/mc_server", "crates/mc_plugin_patcher",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.91"
+# This project is distributed to operators as a private container image.
+# Do not publish the source or imply open-source redistribution rights.
+license = "UNLICENSED"
+repository = "https://github.com/hybridmc-rs/hybrid-mc-rs"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace.dependencies]
+thiserror = "2.0"
+tokio = { version = "1.43", features = [
+    "rt-multi-thread",
+    "macros",
+    "net",
+    "io-util",
+    "sync",
+    "time",
+    "signal",
+    "fs",
+] }
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+uuid = { version = "1.11", features = ["v4"] }
+rand = "0.8"
+md-5 = "0.10"
+sha1 = "0.10"
+# Resource-pack / datapack / world / plugin archive inspection. Only deflate
+# (stored + zlib-rs) is required for Minecraft content packages.
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+anyhow = "1.0"
+# Valence NBT: MIT-licensed Named Binary Tag codec for Minecraft protocol/world files
+# Used for chunk NBT, heightmaps, and entity data encoding/decoding
+# Replaces HybridMC-RS's bounded custom NBT validator (Phase 2 migration)
+valence_nbt = { version = "0.8", features = ["binary"] }
+# Phase 5: Plugin Auto-Patcher
+notify = "6.1"            # File watcher for plugins/ directory
+cafebabe = "0.8"          # Java bytecode parser
+sha2 = "0.10"             # SHA-256 hashing for cache
+serde_yaml = "0.9"        # plugin.yml parser
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+
+[profile.release.package."*"]
+opt-level = 3

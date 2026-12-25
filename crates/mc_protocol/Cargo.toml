@@ -1,0 +1,18 @@
+[package]
+name = "mc_protocol"
+description = "Minecraft Java Edition 1.21.4 (protocol 769) wire primitives, framing and packet codecs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+flate2.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+valence_nbt.workspace = true
+
+[lints]
+workspace = true

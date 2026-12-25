@@ -1,0 +1,17 @@
+[package]
+name = "mc_world"
+description = "World storage primitives: PalettedContainer bit-packing for 16x16x16 chunk sections"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+mc_protocol = { path = "../mc_protocol" }
+flate2.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

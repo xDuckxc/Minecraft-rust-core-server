@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "generated_at_unix_secs": 1798021644,
+  "uptime_secs": 23250.001932881,
+  "report_interval_secs": 30.0,
+  "health": "healthy",
+  "warnings": [],
+  "ticks": {
+    "target_tps": 20,
+    "budget_ms": 50.0,
+    "total_ticks": 15489,
+    "observed_rate_hz": 0.6661934930033228,
+    "window_samples": 4096,
+    "window_capacity": 4096,
+    "mspt_mean": 0.006767241943359403,
+    "mspt_min": 0.000667,
+    "mspt_p50": 0.006542,
+    "mspt_p95": 0.0105,
+    "mspt_p99": 0.02775,
+    "mspt_max": 0.313458,
+    "overruns_total": 0,
+    "overruns_in_window": 0,
+    "overrun_ratio": 0.0,
+    "samples_dropped_total": 0
+  },
+  "traffic": {
+    "connections_active": 1,
+    "connections_accepted_total": 4,
+    "connections_rejected_total": 0,
+    "connections_closed_total": 3,
+    "online_players": 1,
+    "max_online_players": 1,
+    "slow_consumer_drops_total": 0,
+    "protocol_errors_total": 0,
+    "packets_in_total": 68,
+    "packets_out_total": 60,
+    "packets_in_per_sec": 0.06666773017252095,
+    "packets_out_per_sec": 0.06666773017252095,
+    "bytes_in_total": 802,
+    "bytes_out_total": 962,
+    "bytes_in_per_sec": 0.7333450318977305,
+    "bytes_out_per_sec": 0.7333450318977305
+  },
+  "memory": {
+    "rss_bytes": 4673536,
+    "rss_mb": 4.45703125,
+    "peak_rss_bytes": 4673536,
+    "peak_rss_mb": 4.45703125,
+    "cgroup_limit_bytes": 6442450944,
+    "cgroup_limit_mb": 6144.0,
+    "headroom_to_limit_mb": 6139.54296875
+  }
+}

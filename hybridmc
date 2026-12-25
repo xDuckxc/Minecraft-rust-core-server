@@ -1,0 +1,360 @@
+#!/usr/bin/env bash
+# HybridMC-RS one-command launcher.
+#
+# Developer mode (inside the repository, cargo available):
+#   ./hybridmc up
+#   ./hybridmc config set MOTD "My Server"
+#   ./hybridmc plugin add ./MyPlugin.jar
+#
+# Operator mode (Docker installed, private image available):
+#   HYBRIDMC_IMAGE=registry.example.com/hybridmc/mc-server:0.1.0 \
+#   HYBRIDMC_DATA_DIR=/srv/hybridmc/data ./hybridmc up
+#
+# Inside the container the same wrapper delegates to /app/mc_server.
+set -eo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# ---------------------------------------------------------------------------
+# In-container delegation
+# ---------------------------------------------------------------------------
+if [ "${HYBRIDMC_IN_CONTAINER:-0}" = "1" ]; then
+  if [ -x /app/mc_server ]; then
+    if [ "$#" -eq 0 ]; then
+      set -- up
+    fi
+    exec /app/mc_server "$@"
+  fi
+  echo "hybridmc: /app/mc_server not found in container" >&2
+  exit 127
+fi
+
+# ---------------------------------------------------------------------------
+# Mode and defaults
+# ---------------------------------------------------------------------------
+MODE="${HYBRIDMC_MODE:-auto}"
+if [ "$MODE" = "auto" ]; then
+  if [ -f "$ROOT/Cargo.toml" ] && [ -d "$ROOT/crates/mc_server" ] && command -v cargo >/dev/null 2>&1; then
+    MODE="native"
+  elif command -v docker >/dev/null 2>&1; then
+    MODE="docker"
+  elif command -v cargo >/dev/null 2>&1; then
+    MODE="native"
+  else
+    echo "hybridmc: Docker (operator mode) or cargo (developer mode) is required. Set HYBRIDMC_MODE=native|docker." >&2
+    exit 127
+  fi
+fi
+
+DATA_DIR="${HYBRIDMC_DATA_DIR:-${SERVER_DATA_DIR:-$ROOT/local_data}}"
+case "$DATA_DIR" in
+  /*) ;;
+  *) DATA_DIR="$PWD/$DATA_DIR" ;;
+esac
+IMAGE="${HYBRIDMC_IMAGE:-rust-server-core-hybrid-mc:latest}"
+CONTAINER="${HYBRIDMC_CONTAINER:-hybrid-mc-rs}"
+
+if [ "$#" -eq 0 ]; then
+  set -- up
+fi
+FIRST="$1"
+
+# ---------------------------------------------------------------------------
+# Shared helpers
+# ---------------------------------------------------------------------------
+require_docker() {
+  if ! command -v docker >/dev/null 2>&1; then
+    echo "hybridmc: docker command not found; install Docker Engine/Desktop or set HYBRIDMC_MODE=native" >&2
+    exit 127
+  fi
+}
+
+ensure_docker_image() {
+  require_docker
+  if docker image inspect "$IMAGE" >/dev/null 2>&1; then
+    return 0
+  fi
+  if [ "${HYBRIDMC_AUTO_BUILD:-1}" != "0" ] && [ -f "$ROOT/Dockerfile" ] && [ -d "$ROOT/crates/mc_server" ]; then
+    echo "hybridmc: building Docker image $IMAGE from $ROOT ..." >&2
+    docker build --file "$ROOT/Dockerfile" -t "$IMAGE" "$ROOT"
+    return 0
+  fi
+  echo "hybridmc: Docker image $IMAGE not found locally. Pull it from your private registry or set HYBRIDMC_IMAGE." >&2
+  exit 1
+}
+
+# Print the effective value of KEY from a server.env file (simple KEY=value
+# parser that understands comments, `export`, surrounding quotes and CRLF).
+parse_server_env() {
+  local key="$1" file="$2" line trimmed value
+  [ -f "$file" ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    case "$line" in
+      ''|'#'*) continue ;;
+    esac
+    trimmed="$line"
+    trimmed="${trimmed#export }"
+    trimmed="${trimmed#"${trimmed%%[![:space:]]*}"}"
+    case "$trimmed" in
+      "$key="*)
+        value="${trimmed#*=}"
+        value="${value%"${value##*[![:space:]]}"}"
+        case "$value" in
+          \"*\") value="${value#\"}"; value="${value%\"}" ;;
+          \'*\') value="${value#\'}"; value="${value%\'}" ;;
+        esac
+        printf '%s' "$value"
+        return 0
+        ;;
+    esac
+  done < "$file"
+  return 0
+}
+
+effective_setting() {
+  local key="$1" host_value config_file
+  host_value="$(printenv "$key" 2>/dev/null || true)"
+  if [ -n "$host_value" ]; then
+    printf '%s' "$host_value"
+    return 0
+  fi
+  config_file="${HYBRIDMC_CONFIG_FILE:-$DATA_DIR/server.env}"
+  parse_server_env "$key" "$config_file"
+}
+
+resolve_effective_port() {
+  local host_value="$1" file_key="$2" default_port="$3" config_file value
+  if [ -n "$host_value" ]; then
+    printf '%s' "$host_value"
+    return 0
+  fi
+  config_file="${HYBRIDMC_CONFIG_FILE:-$DATA_DIR/server.env}"
+  value="$(parse_server_env "$file_key" "$config_file" || true)"
+  if [ -n "$value" ]; then
+    printf '%s' "$value"
+  else
+    printf '%s' "$default_port"
+  fi
+}
+
+# Populate ENV_ARGS with config overrides from the host environment so
+# autoscaling platforms (PORT, MOTD, ONLINE_MODE, ...) keep working while
+# everything else comes from the mounted server.env.
+FORWARD_KEYS="SERVER_HOST SERVER_PORT PORT MOTD MAX_PLAYERS MAX_CONNECTIONS COMPRESSION_THRESHOLD KEEPALIVE_INTERVAL_SECS KEEPALIVE_TIMEOUT_SECS HANDSHAKE_TIMEOUT_SECS LOGIN_TIMEOUT_SECS ONLINE_MODE SESSION_SERVER_URL ANALYSIS_ENABLED ANALYSIS_INTERVAL_SECS STANDBY_IDLE_SECS VIEW_DISTANCE HARD_RSS_LIMIT_MB CHUNK_CACHE_MB RSS_SAMPLE_INTERVAL_SECS WORLD_NAME RESOURCE_PACK_PATH RESOURCE_PACK_URL RESOURCE_PACK_SHA1 RESOURCE_PACK_REQUIRED RESOURCE_PACK_PROMPT RESOURCE_PACK_HTTP_PORT RESOURCE_PACK_HTTP_HOST RESOURCE_PACK_PUBLIC_URL JVM_ENABLED SHIM_JAR_PATH MIN_JVM_HEAP MAX_JVM_HEAP JVM_OPTS RUST_LOG"
+
+build_env_args() {
+  ENV_ARGS=()
+  local key value
+  for key in $FORWARD_KEYS; do
+    if printenv "$key" >/dev/null 2>&1; then
+      value="$(printenv "$key")"
+      if [ -n "$value" ]; then
+        ENV_ARGS+=(-e "$key=$value")
+      fi
+    fi
+  done
+  # A config file inside the data directory maps to /data/<relative path>;
+  # anything outside the mounted data directory is unreachable in Docker mode.
+  if [ -n "${HYBRIDMC_CONFIG_FILE:-}" ]; then
+    case "$HYBRIDMC_CONFIG_FILE" in
+      "$DATA_DIR"/*)
+        ENV_ARGS+=(-e "HYBRIDMC_CONFIG_FILE=/data/${HYBRIDMC_CONFIG_FILE#"$DATA_DIR"/}")
+        ;;
+      *)
+        echo "hybridmc: in Docker mode HYBRIDMC_CONFIG_FILE must be inside HYBRIDMC_DATA_DIR ($DATA_DIR); got $HYBRIDMC_CONFIG_FILE" >&2
+        exit 2
+        ;;
+    esac
+  fi
+}
+
+# ---------------------------------------------------------------------------
+# Native (developer / binary-only) mode
+# ---------------------------------------------------------------------------
+run_native() {
+  export SERVER_DATA_DIR="$DATA_DIR"
+  if [ -n "${HYBRIDMC_NATIVE_BIN:-}" ]; then
+    exec "$HYBRIDMC_NATIVE_BIN" "$@"
+  fi
+  if command -v cargo >/dev/null 2>&1 && [ -f "$ROOT/Cargo.toml" ]; then
+    if [ -n "${HYBRIDMC_CARGO_FEATURES:-}" ]; then
+      exec cargo run --quiet --manifest-path "$ROOT/Cargo.toml" \
+        --features "$HYBRIDMC_CARGO_FEATURES" --bin mc_server -- "$@"
+    fi
+    exec cargo run --quiet --manifest-path "$ROOT/Cargo.toml" --bin mc_server -- "$@"
+  fi
+  local candidate
+  for candidate in "$ROOT/mc_server" "$ROOT/target/release/mc_server" "$ROOT/target/debug/mc_server"; do
+    if [ -x "$candidate" ]; then
+      exec "$candidate" "$@"
+    fi
+  done
+  echo "hybridmc: cargo not found and no prebuilt mc_server binary in $ROOT. Set HYBRIDMC_NATIVE_BIN or install Rust." >&2
+  exit 127
+}
+
+# ---------------------------------------------------------------------------
+# Docker mode
+# ---------------------------------------------------------------------------
+run_docker_up() {
+  ensure_docker_image
+  mkdir -p "$DATA_DIR"
+  DATA_DIR="$(cd "$DATA_DIR" && pwd)"
+  build_env_args
+
+  local host_port pack_port pack_path port_args
+  host_port="$(resolve_effective_port "${SERVER_PORT:-${PORT:-}}" SERVER_PORT 25565)"
+  port_args=(-p "${host_port}:${host_port}/tcp")
+
+  pack_path="$(effective_setting RESOURCE_PACK_PATH)"
+  pack_port="$(resolve_effective_port "${RESOURCE_PACK_HTTP_PORT:-}" RESOURCE_PACK_HTTP_PORT 25566)"
+  if [ -n "$pack_path" ] && [ "$pack_port" != "0" ]; then
+    port_args+=(-p "${pack_port}:${pack_port}/tcp")
+  fi
+
+  local memory_args=()
+  if [ -n "${HYBRIDMC_MEMORY:-6g}" ] && [ "${HYBRIDMC_MEMORY:-6g}" != "none" ]; then
+    memory_args=(--memory "${HYBRIDMC_MEMORY:-6g}")
+  fi
+
+  if docker ps -a --format '{{.Names}}' 2>/dev/null | grep -Fxq "$CONTAINER"; then
+    echo "hybridmc: container $CONTAINER already exists. Stop it first: $ROOT/hybridmc down" >&2
+    exit 1
+  fi
+
+  local tty_args=()
+  if [ -t 0 ] && [ -t 1 ]; then
+    tty_args=(-it)
+  fi
+
+  echo "hybridmc: starting $CONTAINER (image $IMAGE, data $DATA_DIR -> /data, port $host_port/tcp)" >&2
+  exec docker run --rm --name "$CONTAINER" --stop-timeout 15 \
+    "${tty_args[@]+"${tty_args[@]}"}" \
+    "${memory_args[@]+"${memory_args[@]}"}" \
+    "${port_args[@]}" \
+    "${ENV_ARGS[@]+"${ENV_ARGS[@]}"}" \
+    -v "$DATA_DIR:/data" \
+    -e SERVER_DATA_DIR=/data \
+    -e HYBRIDMC_IN_CONTAINER=1 \
+    "$IMAGE" up
+}
+
+run_docker_down() {
+  require_docker
+  if docker ps --format '{{.Names}}' 2>/dev/null | grep -Fxq "$CONTAINER"; then
+    echo "hybridmc: stopping $CONTAINER ..." >&2
+    docker stop -t 15 "$CONTAINER"
+  else
+    echo "hybridmc: no running container named $CONTAINER." >&2
+  fi
+}
+
+# Run a management command in a one-off container with the data directory
+# mounted. File sources for `add`/`import` are bind-mounted read-only at
+# /import/source so resolving relative paths from any caller directory works.
+run_docker_cli() {
+  ensure_docker_image
+  mkdir -p "$DATA_DIR"
+  DATA_DIR="$(cd "$DATA_DIR" && pwd)"
+  build_env_args
+
+  local args=("$@")
+  local count=$#
+  local cli_args=() mounts=()
+  local command="${args[0]:-}" sub="${args[1]:-}"
+  local needs_source=0
+  case "$command:$sub" in
+    plugin:add|datapack:add|resourcepack:add|resource-pack:add|pack:add|world:import)
+      needs_source=1
+      ;;
+  esac
+
+  local i=0 arg source_done=0 source_abs base mount_name
+  while [ "$i" -lt "$count" ]; do
+    arg="${args[$i]}"
+    if [ "$needs_source" -eq 1 ] && [ "$i" -ge 2 ]; then
+      if [ "$source_done" -eq 0 ]; then
+        case "$arg" in
+          --name|--world|--prompt|--url|--public-url)
+            cli_args+=("$arg")
+            i=$((i + 1))
+            if [ "$i" -lt "$count" ]; then
+              cli_args+=("${args[$i]}")
+            fi
+            i=$((i + 1))
+            continue
+            ;;
+          --*|-f)
+            cli_args+=("$arg")
+            i=$((i + 1))
+            continue
+            ;;
+          *)
+            case "$arg" in
+              /*) source_abs="$arg" ;;
+              *) source_abs="$PWD/$arg" ;;
+            esac
+            if [ ! -e "$source_abs" ]; then
+              echo "hybridmc: source path not found: $arg" >&2
+              exit 1
+            fi
+            # Keep the original file/folder name inside the container so the
+            # server derives the same default name as in native mode.
+            while [ "$source_abs" != "/" ] && [ "${source_abs%/}" != "$source_abs" ]; do
+              source_abs="${source_abs%/}"
+            done
+            base="${source_abs##*/}"
+            case "$base" in
+              ''|.|..) mount_name="source" ;;
+              *) mount_name="${base//:/_}" ;;
+            esac
+            mounts+=(-v "$source_abs:/import/$mount_name:ro")
+            cli_args+=("/import/$mount_name")
+            source_done=1
+            i=$((i + 1))
+            continue
+            ;;
+        esac
+      fi
+    fi
+    cli_args+=("$arg")
+    i=$((i + 1))
+  done
+
+  exec docker run --rm \
+    "${mounts[@]+"${mounts[@]}"}" \
+    "${ENV_ARGS[@]+"${ENV_ARGS[@]}"}" \
+    -v "$DATA_DIR:/data" \
+    -e SERVER_DATA_DIR=/data \
+    -e HYBRIDMC_IN_CONTAINER=1 \
+    "$IMAGE" "${cli_args[@]+"${cli_args[@]}"}"
+}
+
+# ---------------------------------------------------------------------------
+# Dispatch
+# ---------------------------------------------------------------------------
+if [ "$FIRST" = "down" ] || [ "$FIRST" = "stop" ]; then
+  if [ "$MODE" = "docker" ]; then
+    run_docker_down
+  else
+    echo "hybridmc: native mode runs the server in the foreground; press Ctrl+C in that terminal to stop it." >&2
+  fi
+  exit 0
+fi
+
+if [ "$MODE" = "native" ]; then
+  run_native "$@"
+elif [ "$MODE" = "docker" ]; then
+  case "$FIRST" in
+    up|serve|run|start)
+      run_docker_up
+      ;;
+    *)
+      run_docker_cli "$@"
+      ;;
+  esac
+else
+  echo "hybridmc: invalid HYBRIDMC_MODE=$MODE (expected native, docker or auto)" >&2
+  exit 2
+fi
