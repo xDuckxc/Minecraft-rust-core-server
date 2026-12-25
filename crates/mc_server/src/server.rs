@@ -1193,6 +1193,9 @@ async fn chunk_worker(
         let positions = job.positions;
         let built = tokio::task::spawn_blocking(move || {
             for pos in &positions {
+                // Try loading from disk first; if chunk doesn't exist on disk,
+                // the flat terrain will be used (auto-generated).
+                // In production, integrate terrain generation here.
                 world.load_chunk_from_disk(*pos);
             }
             // Batch framing is added by the tick loop after stale positions

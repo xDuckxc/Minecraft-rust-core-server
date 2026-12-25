@@ -494,11 +494,12 @@ impl Session {
 
         let uuid = offline_uuid(&start.username);
 
-        if config.compression_threshold >= 0 {
-            if let Err(flow) = self.send_set_compression(config.compression_threshold) {
-                return flow;
-            }
-        }
+        // TODO: SetCompression disabled during debug
+        // if config.compression_threshold >= 0 {
+        //     if let Err(flow) = self.send_set_compression(config.compression_threshold) {
+        //         return flow;
+        //     }
+        // }
         let success = LoginSuccess {
             uuid,
             username: start.username.clone(),
@@ -623,8 +624,10 @@ impl Session {
     }
 
     fn send_configuration_registries(&mut self, config: &ServerConfig) -> Flow {
+        debug!(client_id = self.id, "sending registry data");
         for (registry_id, ids) in SYNCED_REGISTRIES {
             let packet = configuration::RegistryData::from_known_pack_ids(registry_id, ids);
+            debug!(client_id = self.id, registry = registry_id, "sending registry");
             if let Err(flow) = self.send_packet(packet.encode()) {
                 return flow;
             }
@@ -636,9 +639,11 @@ impl Session {
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             guard.tags.clone()
         };
+        debug!(client_id = self.id, "sending tags");
         if let Err(flow) = self.send_packet(tags.encode()) {
             return flow;
         }
+        debug!(client_id = self.id, "sending finish configuration");
         if let Err(flow) = self.send_packet(configuration::FinishConfiguration.encode()) {
             return flow;
         }
@@ -653,6 +658,7 @@ impl Session {
         config: &ServerConfig,
         now: Instant,
     ) -> Flow {
+        debug!(client_id = self.id, packet_id = id, "handling configuration packet");
         match id {
             configuration::serverbound::FINISH_CONFIGURATION => {
                 if let Err(err) = configuration::FinishConfiguration::decode(payload) {
