@@ -58,7 +58,6 @@ impl DatapackState {
         let mut tags = UpdateTags::default();
         
         // Add minimal required tags to prevent client errors
-        // These are the tags that cause "Unbound tags" errors if missing
         
         // minecraft:enchantment tags
         let enchantment_tags = vec![

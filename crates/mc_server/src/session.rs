@@ -624,14 +624,8 @@ impl Session {
     }
 
     fn send_configuration_registries(&mut self, config: &ServerConfig) -> Flow {
-        debug!(client_id = self.id, "sending registry data");
-        for (registry_id, ids) in SYNCED_REGISTRIES {
-            let packet = configuration::RegistryData::from_known_pack_ids(registry_id, ids);
-            debug!(client_id = self.id, registry = registry_id, "sending registry");
-            if let Err(flow) = self.send_packet(packet.encode()) {
-                return flow;
-            }
-        }
+        debug!(client_id = self.id, "skipping registry data - using client local data");
+        
         let tags = {
             let guard = config
                 .datapacks

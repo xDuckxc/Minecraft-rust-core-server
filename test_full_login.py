@@ -129,6 +129,16 @@ def login_flow(host, port):
                         break
                     print(f"[*] Got config packet: 0x{pkt_id:02x} ({len(pkt_data)} bytes)")
                     
+                    # 0x07 = SelectKnownPacks (serverbound response needed)
+                    if pkt_id == 0x07:
+                        print(f"[+] Got SelectKnownPacks request")
+                        # Send SelectKnownPacks response (serverbound 0x07)
+                        # Format: varint count, then for each: namespace, id, version
+                        # Empty selection = varint(0)
+                        response = write_varint(0)  # 0 known packs
+                        send_packet(sock, 0x07, response)
+                        print(f"[+] Sent SelectKnownPacks response (empty)")
+                    
                     if pkt_id == 0x0b:  # FinishConfiguration (clientbound)
                         print(f"[+] Server sent Finish Configuration")
                         # Send FinishConfiguration ACK back (serverbound 0x03)
