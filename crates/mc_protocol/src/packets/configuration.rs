@@ -232,9 +232,31 @@ impl RegistryData {
             registry_id: registry_id.to_owned(),
             entries: ids
                 .iter()
-                .map(|id| RegistryEntry {
-                    id: (*id).to_owned(),
-                    data: None,
+                .map(|id| {
+                    // For enchantment registry, provide minimal NBT data
+                    let data = if registry_id == "minecraft:enchantment" {
+                        use valence_nbt::{to_binary, Compound, Value};
+                        
+                        let mut compound: Compound<String> = Compound::new();
+                        compound.insert("weight".to_string(), Value::Int(10));
+                        compound.insert("max_level".to_string(), Value::Int(5));
+                        
+                        let mut desc: Compound<String> = Compound::new();
+                        desc.insert("text".to_string(), Value::String(id.to_string()));
+                        compound.insert("description".to_string(), Value::Compound(desc));
+                        
+                        // Encode to bytes
+                        let mut buf = Vec::new();
+                        let _ = to_binary(&compound, &mut buf, "");
+                        Some(buf)
+                    } else {
+                        None
+                    };
+                    
+                    RegistryEntry {
+                        id: (*id).to_owned(),
+                        data,
+                    }
                 })
                 .collect(),
         }
