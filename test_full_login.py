@@ -114,9 +114,11 @@ def login_flow(host, port):
             print(f"    UUID: {uuid_data.hex()}")
             print(f"    Username: {username_resp}")
             
-            # === Wait for Login Acknowledged ===
-            # In configuration state, client should send ClientInformation
-            time.sleep(1)
+            # === Send LoginAcknowledged (0x03) to enter Configuration state ===
+            send_packet(sock, 0x03, b'')
+            print(f"[+] Sent LoginAcknowledged - entering Configuration state")
+            
+            time.sleep(0.1)
             
             # Read registry/configuration data
             for i in range(50):  # Read up to 50 packets
@@ -126,8 +128,19 @@ def login_flow(host, port):
                         print(f"[*] Connection closed")
                         break
                     print(f"[*] Got config packet: 0x{pkt_id:02x} ({len(pkt_data)} bytes)")
-                    if pkt_id == 0x03:  # Finish Configuration
+                    
+                    if pkt_id == 0x0b:  # FinishConfiguration (clientbound)
                         print(f"[+] Server sent Finish Configuration")
+                        # Send FinishConfiguration ACK back (serverbound 0x03)
+                        send_packet(sock, 0x03, b'')
+                        print(f"[+] Sent FinishConfiguration ACK")
+                        
+                        # Now we should be in Play state
+                        # Wait for Login packet (Play state)
+                        time.sleep(0.5)
+                        pkt_id, pkt_data = recv_packet(sock)
+                        if pkt_id is not None:
+                            print(f"[+] Got Play packet: 0x{pkt_id:02x} ({len(pkt_data)} bytes)")
                         break
                 except socket.timeout:
                     print(f"[*] No more packets (timeout)")

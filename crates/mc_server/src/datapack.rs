@@ -51,6 +51,68 @@ pub struct DatapackState {
 }
 
 impl DatapackState {
+    /// Create a minimal state with required vanilla tags for 1.21.4.
+    /// Prevents "Unbound tags" errors when no datapacks are loaded.
+    #[must_use]
+    pub fn vanilla_minimal() -> Self {
+        let mut tags = UpdateTags::default();
+        
+        // Add minimal required tags to prevent client errors
+        // These are the tags that cause "Unbound tags" errors if missing
+        
+        // minecraft:enchantment tags
+        let enchantment_tags = vec![
+            ("minecraft:exclusive_set/armor", vec![]),
+            ("minecraft:exclusive_set/boots", vec![]),
+            ("minecraft:exclusive_set/bow", vec![]),
+            ("minecraft:exclusive_set/crossbow", vec![]),
+            ("minecraft:exclusive_set/damage", vec![]),
+            ("minecraft:exclusive_set/mining", vec![]),
+            ("minecraft:exclusive_set/riptide", vec![]),
+        ];
+        
+        // minecraft:worldgen/biome tags
+        let biome_tags = vec![
+            ("minecraft:is_badlands", vec![]),
+            ("minecraft:is_jungle", vec![]),
+            ("minecraft:is_savanna", vec![]),
+        ];
+        
+        // Build TagRegistry for enchantment
+        let mut enchant_registry_tags = Vec::new();
+        for (tag_name, entries) in enchantment_tags {
+            enchant_registry_tags.push(Tag {
+                name: tag_name.to_owned(),
+                entries,
+            });
+        }
+        
+        // Build TagRegistry for worldgen/biome
+        let mut biome_registry_tags = Vec::new();
+        for (tag_name, entries) in biome_tags {
+            biome_registry_tags.push(Tag {
+                name: tag_name.to_owned(),
+                entries,
+            });
+        }
+        
+        tags.registries.push(TagRegistry {
+            registry: "minecraft:enchantment".to_owned(),
+            tags: enchant_registry_tags,
+        });
+        
+        tags.registries.push(TagRegistry {
+            registry: "minecraft:worldgen/biome".to_owned(),
+            tags: biome_registry_tags,
+        });
+        
+        Self {
+            packs: Vec::new(),
+            functions: BTreeMap::new(),
+            tags,
+        }
+    }
+    
     /// Load every datapack in `<world_dir>/datapacks`.
     ///
     /// Missing directories yield an empty state. Malformed packs are skipped
@@ -60,7 +122,7 @@ impl DatapackState {
         let dir = world_dir.join("datapacks");
         let entries = match fs::read_dir(&dir) {
             Ok(entries) => entries,
-            Err(_) => return Self::default(),
+            Err(_) => return Self::vanilla_minimal(),  // Use vanilla minimal instead of default
         };
         let mut paths: Vec<PathBuf> = entries
             .filter_map(Result::ok)
@@ -73,7 +135,7 @@ impl DatapackState {
             .collect();
         paths.sort();
 
-        let mut state = Self::default();
+        let mut state = Self::vanilla_minimal();  // Start with minimal vanilla tags
         let mut raw_tags: BTreeMap<String, BTreeMap<String, Vec<TagRef>>> = BTreeMap::new();
         for path in paths.into_iter().take(MAX_DATAPACKS) {
             let name = path
