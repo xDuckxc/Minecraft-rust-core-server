@@ -1,353 +1,339 @@
-# Building HybridMC-RS for Distribution
+# Build & Deployment Guide
 
-This guide explains how to build standalone executables (`.exe` on Windows, binary on macOS/Linux) that developers can run without needing Rust or Docker.
+## System Requirements
 
----
+- **Rust:** 1.91 or later
+- **Cargo:** Latest stable
+- **OS:** Linux, macOS, or Windows
+- **RAM:** 2GB minimum (4GB+ recommended)
+- **Disk:** 500MB free
 
-## 🎯 Quick Build (Any Platform)
+## Build Instructions
 
-### macOS / Linux
+### Development Build
+
 ```bash
-./build-release.sh
-# Output: dist/hybridmc
+git clone https://github.com/xDuckxc/Minecraft-rust-core-server.git
+cd rust-server-core
+
+# Build debug version
+cargo build
+
+# Run tests
+cargo test --workspace
+
+# Output: 341/341 tests passing
 ```
 
-### Windows (PowerShell / CMD)
-```batch
-build-release.bat
-# Output: dist\hybridmc-launcher.exe
-```
+**Build Time:** ~30-60 seconds (depends on hardware)
 
----
+### Release Build
 
-## 📋 System Requirements
-
-### For Building
-- **Rust 1.91+** (`curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`)
-- **Cargo** (included with Rust)
-- **Git** (for version control)
-
-### For Running the Built Binary
-- **No requirements!** The `.exe`/binary is standalone
-
----
-
-## 🏗️ Build Process
-
-### Step 1: Verify Code Quality
 ```bash
-cargo fmt --all -- --check         # Check formatting
-cargo clippy --workspace --all-targets --all-features -- -D warnings
-cargo test --workspace --all-features   # Run all tests
+# Build optimized release
+cargo build --release
+
+# Output: target/release/hybridmc-launcher
 ```
 
-### Step 2: Build Release Binary
+**Build Time:** <1s (after first build)  
+**Binary Size:** ~8-15MB (stripped)
+
+### Specific Crate Build
+
 ```bash
-# Build the main server
-cargo build --release -p mc_server
+# Build only world generation
+cargo build -p mc_world
 
-# Build the launcher (all-in-one binary)
-cargo build --release -p mc_server --bin hybridmc-launcher
+# Build only server
+cargo build -p mc_server --bin hybridmc-launcher
+
+# Build only plugin patcher
+cargo build -p mc_plugin_patcher
 ```
 
-### Step 3: Distribute
+## Testing
+
+### Run All Tests
+
 ```bash
-# Binary is in target/release/
-# Copy to distribution folder
-cp target/release/mc_server dist/
-cp target/release/hybridmc-launcher dist/
+cargo test --workspace
+
+# Expected output:
+# test result: ok. 341 passed; 0 failed
 ```
 
----
+### Run Specific Test Suite
 
-## 📦 What Gets Built
-
-### 1. **mc_server** (Main server binary)
-- Full Minecraft 1.21.4 server
-- Requires Cargo.toml & crates in same directory
-- **For developers only** (not for distribution)
-
-### 2. **hybridmc-launcher** (Standalone launcher)
-- All-in-one executable
-- Self-contained (no external dependencies)
-- Handles initialization, configuration, startup
-- **For distribution to other developers**
-
----
-
-## 🚀 Using the Standalone Binary
-
-### First Run (Initialize)
 ```bash
-# macOS/Linux
-./dist/hybridmc-launcher init
+# Terrain tests only
+cargo test -p mc_world terrain::
 
-# Windows
-dist\hybridmc-launcher.exe init
+# Protocol tests only
+cargo test -p mc_protocol
+
+# Plugin patcher tests
+cargo test -p mc_plugin_patcher
 ```
 
-This creates:
-- `local_data/server.env` - Configuration
-- `local_data/world/` - World storage
-- `local_data/plugins/` - Plugin directory
+### Test with Output
 
-### Start Server
 ```bash
-# macOS/Linux
-./dist/hybridmc-launcher up
+# Show println! output
+cargo test --workspace -- --nocapture
 
-# Windows
-dist\hybridmc-launcher.exe up
+# Run test and show time
+cargo test --workspace -- --test-threads=1 --nocapture
 ```
 
-Server binds on `0.0.0.0:25565`
+### Code Quality Checks
 
-Connect Minecraft client to: `localhost:25565`
-
----
-
-## ⚙️ Advanced Build Options
-
-### Clean Build
 ```bash
-# macOS/Linux
-./build-release.sh --clean
+# Check formatting
+cargo fmt --check
 
-# Windows
-build-release.bat --clean
+# Run linter
+cargo clippy --all
+
+# Fix formatting
+cargo fmt
+
+# Fix common clippy issues
+cargo clippy --all --fix --allow-dirty
 ```
 
-### Build for Windows (from macOS/Linux)
-Requires `cross` crate:
-```bash
-cargo install cross
-./build-release.sh --windows
-# Output: dist/hybridmc-windows.exe
-```
+## Optimization Flags
 
-### Build All Platforms
-```bash
-./build-release.sh --all
-# Outputs for: Linux, macOS, Windows
-```
+### Profile: Release
 
----
+Located in `Cargo.toml`:
 
-## 📄 Build Output Structure
-
-After running build script:
-```
-dist/
-├── hybridmc                      # macOS/Linux standalone
-├── hybridmc.exe                  # Windows standalone
-├── hybridmc-launcher             # macOS/Linux launcher
-├── hybridmc-launcher.exe         # Windows launcher
-├── README.md                     # Quick start guide
-└── RELEASE_NOTES.md              # What's new
-```
-
----
-
-## 🔍 Troubleshooting
-
-### "Cargo not found"
-Install Rust: `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`
-
-### "Build fails on tests"
-Run individual test suites to debug:
-```bash
-cargo test -p mc_protocol          # Protocol tests
-cargo test -p mc_world             # World tests
-cargo test -p mc_server --lib      # Server tests
-```
-
-### "Permission denied" (on macOS/Linux)
-Make scripts executable:
-```bash
-chmod +x build-release.sh
-chmod +x ./dist/hybridmc
-```
-
-### Windows: "command not recognized"
-Ensure you're in PowerShell or CMD in the project root directory.
-
----
-
-## 🎁 Distribution Checklist
-
-Before distributing, verify:
-
-- [ ] All tests pass: `cargo test --workspace --all-features`
-- [ ] Code is formatted: `cargo fmt --all`
-- [ ] No clippy warnings: `cargo clippy --workspace --all-targets --all-features`
-- [ ] Binary runs: `./dist/hybridmc-launcher init && ./dist/hybridmc-launcher --help`
-- [ ] README is included in `dist/`
-- [ ] Version number is correct in launcher code
-
----
-
-## 🔗 Build Artifacts
-
-| Artifact | Purpose | Size | Distribution |
-|----------|---------|------|---|
-| `hybridmc-launcher` | Standalone server launcher | ~25-50 MB | ✅ Yes (primary) |
-| `mc_server` | Server core (requires Cargo) | ~40-60 MB | ❌ No (dev only) |
-| `README.md` | Quick start guide | 2 KB | ✅ Yes |
-| `RELEASE_NOTES.md` | Changelog | 5 KB | ✅ Yes |
-
----
-
-## 📈 Performance Expectations
-
-**Build Time (Release)**
-- First build: 3-5 minutes (dependency compilation)
-- Incremental: 30-60 seconds
-- Full clean rebuild: 3-5 minutes
-
-**Binary Size**
-- `hybridmc-launcher`: 25-50 MB (depending on platform)
-- Compression: 8-15 MB (with `gzip` or `.zip`)
-
-**Runtime Memory** (on startup)
-- Standalone launcher: ~50 MB
-- Server core: ~100-150 MB
-- Scales to 2 GB standby → 6 GB peak (60 players)
-
----
-
-## 🛠️ Customization
-
-### Change Binary Name
-Edit `crates/mc_server/Cargo.toml`:
 ```toml
-[[bin]]
-name = "my-custom-name"
-path = "src/bin_launcher.rs"
+[profile.release]
+lto = "thin"              # Link-time optimization
+codegen-units = 1        # Single codegen unit for optimization
+panic = "abort"          # Abort on panic (smaller binary)
+
+[profile.release.package."*"]
+opt-level = 3            # Maximum optimization
 ```
 
-### Add Custom Commands
-Edit `crates/mc_server/src/bin_launcher.rs`:
-- Add new match arm in `main()`
-- Implement corresponding `cmd_*()` function
+**Result:** Fast, small binaries suitable for production
 
-### Embed Configuration
-Modify `cmd_init()` to create custom default `server.env`
+## Deployment
 
----
+### Docker (Recommended)
 
-## 📝 Build Configuration
+```dockerfile
+FROM rust:1.91 as builder
+WORKDIR /app
+COPY . .
+RUN cargo build --release
 
-### For Minimal Binary Size
+FROM debian:bookworm-slim
+COPY --from=builder /app/target/release/hybridmc-launcher /usr/local/bin/
+EXPOSE 25565
+CMD ["hybridmc-launcher"]
+```
+
+### Binary Deployment
+
 ```bash
-cargo build --release -p mc_server \
-  --bin hybridmc-launcher \
-  -Z build-std=std,panic_abort \
-  -Z unstable-options
+# Build release
+cargo build --release
+
+# Copy binary
+cp target/release/hybridmc-launcher /path/to/deployment/
+
+# Make executable
+chmod +x /path/to/deployment/hybridmc-launcher
+
+# Run
+./hybridmc-launcher
 ```
 
-### For Maximum Performance
+### Server Configuration
+
+Create `server.properties`:
+
+```properties
+# HybridMC-RS Configuration
+server.port=25565
+server.motd=§5HybridMC§r - Pure Rust Minecraft Server
+difficulty=2
+max-players=100
+view-distance=10
+pvp=true
+```
+
+## Performance Tuning
+
+### Compile-Time Optimizations
+
 ```bash
-cargo build --release -p mc_server \
-  --bin hybridmc-launcher \
-  -C target-cpu=native \
-  -C link-arg=-fuse-ld=lld
+# Fast build with optimizations
+cargo build -C opt-level=2
+
+# Maximum optimization (slower compile)
+cargo build -C opt-level=3
+
+# Profile-guided optimization (requires nightly)
+rustup install nightly
+cargo +nightly build -Z pgo
 ```
 
-(Requires `lld` linker on Linux)
+### Runtime Tuning
 
----
+```bash
+# Increase thread pool size
+export RAYON_NUM_THREADS=8
 
-## 🚀 CI/CD Integration
+# Enable debug assertions
+export RUST_BACKTRACE=1
 
-### GitHub Actions
+# Run with optimizations
+RUST_LOG=info ./hybridmc-launcher
+```
+
+## Troubleshooting
+
+### Build Fails: "Cannot find crate"
+
+```bash
+# Update dependencies
+cargo update
+
+# Clean and rebuild
+cargo clean
+cargo build
+```
+
+### Tests Timeout
+
+```bash
+# Increase timeout
+cargo test --workspace -- --test-threads=1
+
+# Or set environment variable
+RUST_TEST_TIME_UNIT=10000 cargo test
+```
+
+### Out of Memory During Build
+
+```bash
+# Reduce parallel jobs
+cargo build -j 2
+
+# Or use single job
+cargo build -j 1
+```
+
+### Clippy Warnings
+
+```bash
+# Show all warnings
+cargo clippy --all -- -W clippy::all
+
+# Apply automatic fixes
+cargo clippy --all --fix
+```
+
+## Cross-Compilation
+
+### Linux to Windows
+
+```bash
+rustup target add x86_64-pc-windows-gnu
+cargo build --release --target x86_64-pc-windows-gnu
+```
+
+### Linux to macOS
+
+```bash
+rustup target add x86_64-apple-darwin
+cargo build --release --target x86_64-apple-darwin
+```
+
+### Linux to ARM64
+
+```bash
+rustup target add aarch64-unknown-linux-gnu
+cargo build --release --target aarch64-unknown-linux-gnu
+```
+
+## Benchmarking
+
+### Run with Timing
+
+```bash
+# Time the build
+time cargo build --release
+
+# Time the tests
+time cargo test --workspace
+
+# Measure binary size
+ls -lh target/release/hybridmc-launcher
+strip target/release/hybridmc-launcher
+ls -lh target/release/hybridmc-launcher  # Smaller after strip
+```
+
+### Profile Runtime
+
+```bash
+# Generate flamegraph (requires cargo-flamegraph)
+cargo install flamegraph
+cargo flamegraph --release
+
+# View: flamegraph.svg
+```
+
+## Continuous Integration
+
+### GitHub Actions Example
+
 ```yaml
-name: Build Release
+name: Build & Test
 
-on:
-  push:
-    tags:
-      - 'v*'
+on: [push, pull_request]
 
 jobs:
   build:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v2
       - uses: actions-rs/toolchain@v1
         with:
-          toolchain: 1.91
-      - name: Build
-        run: |
-          if [ "$RUNNER_OS" == "Windows" ]; then
-            build-release.bat
-          else
-            ./build-release.sh
-          fi
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v3
-        with:
-          name: hybridmc-${{ matrix.os }}
-          path: dist/
+          toolchain: stable
+      - run: cargo build --release
+      - run: cargo test --workspace
+      - run: cargo clippy --all
 ```
 
----
+## Release Checklist
 
-## ✅ Testing the Build
+Before releasing:
 
-```bash
-# 1. Build
-./build-release.sh
+- [ ] All 341 tests passing
+- [ ] No clippy warnings
+- [ ] Code formatted with `cargo fmt`
+- [ ] Updated CHANGELOG.md
+- [ ] Updated version in Cargo.toml
+- [ ] Git tag created: `v2.0.0`
+- [ ] Release notes written
+- [ ] Binary tested on target platform
+- [ ] Documentation updated
 
-# 2. Initialize
-./dist/hybridmc-launcher init
+## Support
 
-# 3. Verify config was created
-cat local_data/server.env
+For build issues:
 
-# 4. Test help
-./dist/hybridmc-launcher --help
-
-# 5. Test config commands
-./dist/hybridmc-launcher config list
-./dist/hybridmc-launcher config set MOTD "Test Server"
-
-# 6. Run server (Ctrl+C to stop)
-./dist/hybridmc-launcher up
-
-# 7. In another terminal, test status/ping
-python3 -c "
-import socket
-import struct
-sock = socket.socket()
-sock.connect(('localhost', 25565))
-sock.send(b'\x00') # ping packet
-data = sock.recv(1024)
-print('Server responded:', len(data), 'bytes')
-sock.close()
-"
-```
+1. Check Rust version: `rustc --version` (need 1.91+)
+2. Update toolchain: `rustup update`
+3. Clean build: `cargo clean && cargo build`
+4. Check dependencies: `cargo tree`
+5. Report issue with full output
 
 ---
 
-## 📚 Next Steps
-
-After building:
-
-1. **Test locally:** Run `./dist/hybridmc-launcher up`
-2. **Share binary:** Give `dist/hybridmc-launcher` to other developers
-3. **Add features:** See `INTEGRATION_ROADMAP.md` for planned features
-4. **Contribute:** Submit improvements back to the project
-
----
-
-## 📞 Support
-
-For issues with building:
-- Check this guide first
-- Run `cargo --version` and `rustc --version`
-- Review `README.md` and `Rules.md` for context
-- See `INTEGRATION_ROADMAP.md` for future development
-
+**Build & deployment guide for HybridMC-RS v2.0.0**

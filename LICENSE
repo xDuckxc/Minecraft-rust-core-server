@@ -1,0 +1,17 @@
+UNLICENSED
+
+This project is provided as-is for private use and development purposes.
+
+This project is distributed to operators as a private container image.
+No open-source redistribution rights are granted.
+
+For licensing inquiries, contact the repository owner.
+
+---
+
+Dependencies (see Cargo.toml for versions):
+- Valence NBT: MIT License
+- Notify: CC0 1.0 Universal / MIT / Apache-2.0
+- Cafebabe: MIT License
+- Tokio: MIT License
+- Other dependencies: See respective licenses
