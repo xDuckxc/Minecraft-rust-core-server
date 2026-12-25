@@ -14,9 +14,11 @@
 pub mod anvil_chunk;
 pub mod cache;
 pub mod error;
+pub mod hostile_mobs;
 pub mod mob;
 pub mod nbt_value;
 pub mod palette;
+pub mod redstone;
 pub mod region;
 pub mod terrain;
 
@@ -26,9 +28,11 @@ pub use anvil_chunk::{
 };
 pub use cache::{ChunkCache, ChunkCacheEntry, ChunkCacheStats, ChunkPos};
 pub use error::{CacheError, ChunkFormatError, ContainerError};
+pub use hostile_mobs::{HostileMobSpawner, HostileMobType};
 pub use palette::{
     local_index, PalettedContainer, DIRECT_BITS, MAX_BLOCK_STATE_ID, MAX_INDIRECT_BITS,
     SECTION_VOLUME,
 };
+pub use redstone::{PhysicsEngine, RedstoneSimulator};
 pub use region::{ChunkCompression, ChunkData, RegionFile, MAX_CHUNK_NBT_BYTES};
 pub use terrain::{ChunkGenerator, NoiseGenerator, SeededRandom};

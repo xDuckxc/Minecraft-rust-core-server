@@ -12,6 +12,7 @@ mc_protocol = { path = "../mc_protocol" }
 flate2.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+serde.workspace = true
 
 [lints]
 workspace = true

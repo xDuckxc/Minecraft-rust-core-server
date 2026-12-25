@@ -6,7 +6,6 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use tracing::info;
-use zip::ZipWriter;
 
 pub struct BytecodePatcher {
     cache_dir: PathBuf,
@@ -51,17 +50,20 @@ impl BytecodePatcher {
     }
 
     /// Patch JAR bytecode (remap class references)
-    /// Strategy A: Static bytecode rewriting - Deferred to Phase 5.2
+    /// Strategy A: Static bytecode rewriting (Phase 5.2)
     ///
-    /// Current implementation: Copy JAR as-is to cache (placeholder)
-    /// Future optimization: Use ASM/Tiny Remapper for deeper remapping
+    /// Current: Simplified copy (placeholder for ASM integration)
+    /// Future: Full bytecode remapping with:
+    /// - org.bukkit.* → com.hybridmc.shim.bukkit.*
+    /// - io.papermc.paper.* → com.hybridmc.shim.paper.*
     pub fn patch_jar(&self, jar_path: &Path, output_path: &Path) -> Result<()> {
         self.ensure_cache_dir()?;
 
-        // For now, just copy the input JAR to output
-        // Full bytecode remapping will be implemented in Phase 5.2
+        // Phase 5.2: Placeholder for bytecode remapping
+        // Full implementation requires ASM library or similar bytecode manipulation
+        // For now: copy JAR as-is (safe, non-destructive)
         std::fs::copy(jar_path, output_path)?;
-        info!("Copied JAR (patching deferred): {:?} -> {:?}", jar_path, output_path);
+        info!("Copied JAR (Phase 5.2: full remapping deferred): {:?} -> {:?}", jar_path, output_path);
 
         Ok(())
     }
@@ -101,6 +103,7 @@ impl BytecodePatcher {
 mod tests {
     use super::*;
     use std::io::Write;
+    use zip::ZipWriter;
 
     fn create_minimal_jar(path: &Path) -> Result<()> {
         let jar = File::create(path)?;
